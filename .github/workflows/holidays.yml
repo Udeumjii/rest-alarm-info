@@ -5,20 +5,24 @@ on:
     - cron: "40 21,3,9 * * *"
   push:
     branches: [main]
-    paths: [manual.json, base.json, "scripts/**", .github/workflows/holidays.yml]
   workflow_dispatch:
 permissions:
   contents: write
+  pages: write
+  id-token: write
 concurrency: holidays
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: python3 scripts/test_update.py
       - run: python3 scripts/update.py
-      - name: 바뀐 것이 있으면 올리기
+      - name: 바뀐 것이 있으면 저장하기
         run: |
           git add holidays.json status.json
           git diff --cached --quiet && exit 0
@@ -26,3 +30,12 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "공휴일 목록 확인"
           git push
+      # 이 프로그램이 저장한 내용은 GitHub Pages가 저절로 올리지 않으므로 여기서 직접 올린다.
+      # 날마다 다시 올리니, 한 번 실패해도 다음 차례에 바로잡힌다.
+      - run: mkdir _site && cp index.html privacy.html holidays.json _site/
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v5
